@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Astro Timestamp — Polo Nord + Sistema Solare (v12c)</title>
+  <style>
+    :root { --bg:#0b1220; --panel:#0f172a; --panel2:#111b2f; --text:#e5e7eb; --muted:#94a3b8; --border:#1f2a44; --accent:#3b82f6; --danger:#ef4444; }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Arial}
+    .container{max-width:1180px;margin:0 auto;padding:24px}
+    h1{margin:0 0 6px;font-size:26px}
+    h2{margin:0 0 10px;font-size:18px}
+    p{margin:8px 0;color:var(--muted)}
+    .card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--border);border-radius:16px;padding:16px}
+    .grid{display:grid;gap:12px}
+    .grid.cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .grid.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .grid.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+    @media (max-width:860px){.grid.cols-4,.grid.cols-3,.grid.cols-2{grid-template-columns:1fr}}
+    label span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:6px}
+    input,button,select{appearance:none;-webkit-appearance:none}
+    input[type="date"],input[type="time"],input[type="text"],input[type="number"],select{
+      background:#0b1220;color:var(--text);border:1px solid var(--border);padding:10px 12px;border-radius:12px;width:100%;
+      outline:none;transition:box-shadow .15s ease,border-color .15s ease
+    }
+    input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,130,246,.25)}
+    .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .btn{background:#0b1220;color:var(--text);border:1px solid var(--border);padding:8px 12px;border-radius:12px;cursor:pointer}
+    .btn:hover{background:#0f1930}
+    table{width:100%;border-collapse:collapse}
+    th,td{text-align:left;padding:8px 10px}
+    thead th{color:var(--muted);font-weight:600;font-size:12px;border-bottom:1px solid var(--border)}
+    tbody tr{border-bottom:1px solid var(--border)}
+    .note{font-size:12px;color:#9cb3d1}
+    .pill{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--border);color:#cbd5e1;font-size:12px}
+    /* Canvas responsive: show full width of container; internal resolution managed in JS */
+    canvas{display:block;max-width:100%;height:auto;background:transparent}
+    .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+    .hint{font-size:12px;color:#9cb3d1}
+    .errline{margin-top:8px;color:var(--danger);font-size:12px}
+    .legend{font-size:12px;color:#cbd5e1;margin-top:6px;display:flex;gap:14px;flex-wrap:wrap}
+    .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Astro Timestamp — Polo Nord + Sistema Solare <span class="pill">v12c</span></h1>
+      <p>Luogo <b>fisso</b>: <b>Polo Nord</b> (φ = +90°). Mappa polare con <b>10 stelle</b>, <b>Sole</b>, <b>5 pianeti</b> e <b>Luna</b>, scaricabile <b>PNG trasparente</b>. Meridiano predefinito: Roma (~+12.50°E).</p>
+    </header>
+
+    <section class="card grid cols-4">
+      <label><span>Data</span><input id="in-date" type="date"/></label>
+      <label><span>Orario</span><input id="in-time" type="time" step="1"/></label>
+      <label>
+        <span>Offset UTC</span>
+        <input id="in-offset" type="text" placeholder="+00:00 / CET / CEST / UTC+2" />
+        <div class="note">Se non riconosciuto, uso l’offset del browser.</div>
+      </label>
+      <div>
+        <span style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#94a3b8;margin-bottom:6px;">Meridiano di riferimento (λ₀, Est positivo)</span>
+        <div class="row">
+          <input id="in-meridian" type="number" step="0.001" min="-180" max="180" value="12.50"/>
+          <select id="quick-meridian">
+            <option value="12.50" selected>Roma (~12.50°E)</option>
+            <option value="12.496">Roma centro (12.496°E)</option>
+            <option value="0">Greenwich (0°)</option>
+            <option value="15">+15°E</option>
+            <option value="30">+30°E</option>
+            <option value="-30">−30°W</option>
+          </select>
+          <button class="btn" id="btn-example">Esempio 2025-10-08 12:00:00 UTC</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Timestamp (calcolato)</h2>
+      <div class="grid cols-2">
+        <div>
+          <div><span class="note">UTC:</span> <span id="out-utc"></span></div>
+          <div><span class="note">JD:</span> <span id="out-jd"></span> &nbsp; <span class="note">MJD:</span> <span id="out-mjd"></span></div>
+          <div><span class="note">Unix time:</span> <span id="out-unix"></span></div>
+          <div id="err" class="errline" style="display:none;"></div>
+        </div>
+        <div>
+          <div><span class="note">GMST (Greenwich):</span> <span id="out-gmst-hms"></span> (<span id="out-gmst-deg"></span>°)</div>
+          <div><span class="note">LST (Polo, λ₀):</span> <span id="out-lst-hms"></span> (<span id="out-lst-deg"></span>°)</div>
+          <div><span class="note">GHA (Aries):</span> <span id="out-aries"></span>°</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Firma solare</h2>
+      <div class="grid cols-3">
+        <div><span class="note">Longitudine eclittica del Sole, λ⊙:</span> <span id="out-lambda"></span>°</div>
+        <div><span class="note">Distanza Terra–Sole, r:</span> <span id="out-r-au"></span> AU (~<span id="out-r-km"></span> km)</div>
+        <div><span class="note">Obliquità (ε):</span> <span id="out-eps"></span>°</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Mappa stellare — Polo Nord</h2>
+      <div class="toolbar">
+        <label class="row">Risoluzione (px): <input id="size-px" type="number" min="800" max="4000" step="100" value="1200"/></label>
+        <label class="row">Adatta alla pagina <input id="chk-fit" type="checkbox" checked/></label>
+        <label class="row">Mostra nomi <input id="chk-names" type="checkbox" checked/></label>
+        <label class="row">Mostra pianeti <input id="chk-planets" type="checkbox" checked/></label>
+        <label class="row">Mostra Luna <input id="chk-moon" type="checkbox" checked/></label>
+        <button class="btn" id="btn-redraw">Ridisegna</button>
+        <button class="btn" id="btn-save">Scarica PNG (trasparente)</button>
+      </div>
+      <div class="legend">
+        <span><span class="dot" style="background:#fff"></span>Stella (δ≥0° nel disco; δ&lt;0° marcata sul bordo)</span>
+        <span><span class="dot" style="background:#ffe082"></span>Sole</span>
+        <span><span class="dot" style="background:#d1d5db"></span>Luna</span>
+        <span><span class="dot" style="background:#9b59b6"></span>Mercurio</span>
+        <span><span class="dot" style="background:#f59e0b"></span>Venere</span>
+        <span><span class="dot" style="background:#ef4444"></span>Marte</span>
+        <span><span class="dot" style="background:#f3f4a3"></span>Giove</span>
+        <span><span class="dot" style="background:#a78bfa"></span>Saturno</span>
+      </div>
+      <p class="hint">0° LHA in alto; angoli crescono in senso orario. Cerchi a 10° di declinazione (+80° … 0°). Oggetti sotto orizzonte marcati sul bordo all’LHA corretto.</p>
+      <canvas id="sky" width="1200" height="1200"></canvas>
+    </section>
+
+    <section class="card">
+      <h2>Firma polare — Tabella</h2>
+      <p class="note">GHA = GMST − α. LHA = GHA − λ₀ (Est +). ρ = 90° − δ (se δ&lt;0 allora il punto è sotto l’orizzonte: mostrato al bordo).</p>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Nome</th><th>Tipo</th><th>RA</th><th>Dec</th><th>ρ (deg)</th><th>GHA (deg)</th><th>LHA@λ₀ (deg)</th></tr></thead>
+          <tbody id="tbody-objects"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="note">
+      Modelli: Sole (Meeus/NOAA), pianeti (orbite ellittiche semplificate tipo Meeus/Schlyter, accuratezza tipica 1–2°), Luna (serie ridotta Meeus, ~0.5–1°).
+      La mappa è indicativa per la firma temporale; per ephemerides professionali servono modelli completi (VSOP87/ELP).
+    </footer>
+  </div>
+
+  <script>
+    // ==== Helpers ====
+    const pad2 = n => (n<10 ? "0"+n : ""+n);
+    const toFixedN = (x,n) => { const s=x.toFixed(n); if(n===0) return s; return s.replace(/\\.0+$/,"").replace(/(\\.[0-9]*?)0+$/,"$1"); };
+    const mod = (x,m)=>((x%m)+m)%m;
+    const deg2h = d => d/15;
+    const h2deg = h => h*15;
+    const rad = d => d*Math.PI/180;
+    const deg = r => r*180/Math.PI;
+    const kmFromAU = au => au*149_597_870.7;
+
+    const formatHMS = hours => { hours=mod(hours,24); const h=Math.floor(hours); const mf=(hours-h)*60; const m=Math.floor(mf); const s=(mf-m)*60; return `${pad2(h)}h ${pad2(m)}m ${toFixedN(s,2)}s`; };
+    const formatDMS = degV => { const sign=degV<0?"-":""; let d=Math.abs(degV); const D=Math.floor(d); const mf=(d-D)*60; const M=Math.floor(mf); const S=(mf-M)*60; return `${sign}${pad2(D)}° ${pad2(M)}′ ${toFixedN(S,1)}″`; };
+
+    const parseOffsetFlexible = s => {
+      if(!s) return null;
+      s = s.replace(/\\s+/g,"").toUpperCase();
+      if(s==="Z"||s==="UTC"||s==="GMT") return 0;
+      if(s==="CET") return 60;
+      if(s==="CEST") return 120;
+      let m = s.match(/^(UTC|GMT)?([+-])(\\d{1,2})(?::?(\\d{2}))?$/);
+      if(m){ const sign=m[2]==="-"?-1:1; const hh=parseInt(m[3],10); const mm=m[4]?parseInt(m[4],10):0; if(hh>14||mm>=60) return null; return sign*(hh*60+mm); }
+      m = s.match(/^([+-])(\\d{2})(\\d{2})$/);
+      if(m){ const sign=m[1]==="-"?-1:1; const hh=parseInt(m[2],10); const mm=parseInt(m[3],10); if(hh>14||mm>=60) return null; return sign*(hh*60+mm); }
+      m = s.match(/^([+-]?)(\\d{1,2})$/);
+      if(m){ const sign=m[1]==="-"?-1:1; const hh=parseInt(m[2],10); if(hh>14) return null; return sign*hh*60; }
+      return null;
+    };
+    const makeUTCDateFromLocalWithOffset = (y,M,d,hh,mm,ss,off) => new Date(Date.UTC(y,M-1,d,hh,mm,ss) - off*60000);
+    const JDfromUTC = date => date.getTime()/86400000 + 2440587.5;
+    const MJDfromJD = JD => JD - 2400000.5;
+    const GMSTdegFromJD = JD => { const T=(Math.floor(JD-0.5)+0.5-2451545.0)/36525; const D=JD-2451545.0; let GMST=280.46061837+360.98564736629*D+0.000387933*T*T-(T*T*T)/38710000; return mod(GMST,360); };
+
+    // --- Sole ---
+    function solarParams(JD){
+      const T=(JD-2451545.0)/36525;
+      let L0=280.46646+36000.76983*T+0.0003032*T*T; L0=mod(L0,360);
+      let M=357.52911+35999.05029*T-0.0001537*T*T+(1/49931000)*T*T*T;
+      const Mr=rad(M);
+      const e=0.016708634-0.000042037*T-0.0000001267*T*T;
+      const C=(1.914602-0.004817*T-0.000014*T*T)*Math.sin(Mr)+(0.019993-0.000101*T)*Math.sin(2*Mr)+0.000289*Math.sin(3*Mr);
+      const trueLong=L0+C; const nu=M+C;
+      const Omega=125.04-1934.136*T;
+      const lambdaApp=trueLong-0.00569-0.00478*Math.sin(rad(Omega));
+      const lambda=mod(lambdaApp,360);
+      const seconds=21.448-46.8150*T-0.00059*T*T+0.001813*T*T*T;
+      const eps0=23+26/60+seconds/3600;
+      const eps=eps0+0.00256*Math.cos(rad(Omega));
+      const r=(1.000001018*(1-e*e))/(1+e*Math.cos(rad(nu)));
+      return {lambdaDeg:lambda,rAU:r,obliquityDeg:eps};
+    }
+    const sunEquatorial = (lambdaDeg, epsDeg)=>{
+      const lam = rad(lambdaDeg), eps = rad(epsDeg);
+      const alpha = Math.atan2(Math.sin(lam)*Math.cos(eps), Math.cos(lam));
+      const delta = Math.asin(Math.sin(eps)*Math.sin(lam));
+      const raHours = mod(alpha*12/Math.PI, 24);
+      return { raHours, decDeg: deg(delta) };
+    };
+
+    // --- Stelle (10) ---
+    const STARS=[
+      {name:"Polaris (α UMi)", raHours:2.5303,  decDeg: 89.2642, mag:1.98},
+      {name:"Kochab (β UMi)", raHours:14.8451, decDeg: 74.1550, mag:2.08},
+      {name:"Dubhe (α UMa)",  raHours:11.0621, decDeg: 61.7510, mag:1.79},
+      {name:"Capella (α Aur)",raHours:5.2781,  decDeg: 46.0000, mag:0.08},
+      {name:"Vega (α Lyr)",  raHours:18.6156, decDeg: 38.7837, mag:0.03},
+      {name:"Aldebaran (α Tau)",raHours:4.5987, decDeg: 16.5093, mag:0.85},
+      {name:"σ Octantis",     raHours:21.1464, decDeg:-88.9569, mag:5.47},
+      {name:"Canopus (α Car)",raHours:6.3992,  decDeg:-52.6957, mag:-0.74},
+      {name:"Achernar (α Eri)",raHours:1.6286, decDeg:-57.2368, mag:0.46},
+      {name:"α Centauri",     raHours:14.6600, decDeg:-60.8339, mag:-0.27}
+    ];
+
+    // --- Pianeti (Schlyter low-precision) ---
+    const planetElements = {
+      Mercury:{ N0:48.3313, Nd:3.24587e-5, i0:7.0047, id:5.00e-8, w0:29.1241, wd:1.01444e-5, a:0.387098, e0:0.205635, ed:5.59e-10, M0:168.6562, Md:4.0923344368 },
+      Venus:{   N0:76.6799, Nd:2.46590e-5, i0:3.3946, id:2.75e-8,  w0:54.8910, wd:1.38374e-5, a:0.723330, e0:0.006773, ed:-1.302e-9, M0:48.0052, Md:1.6021302244 },
+      Earth:{   N0:0,       Nd:0,          i0:0,      id:0,       w0:282.9404,wd:4.70935e-5, a:1.000000, e0:0.016709, ed:-1.151e-9, M0:356.0470,Md:0.9856002585 },
+      Mars:{    N0:49.5574, Nd:2.11081e-5, i0:1.8497, id:-1.78e-8, w0:286.5016,wd:2.92961e-5, a:1.523688, e0:0.093405, ed:2.516e-9,  M0:18.6021, Md:0.5240207766 },
+      Jupiter:{ N0:100.4542,Nd:2.76854e-5, i0:1.3030, id:-1.557e-7,w0:273.8777,wd:1.64505e-5, a:5.20256, e0:0.048498, ed:4.469e-9,  M0:19.8950, Md:0.0830853001 },
+      Saturn:{  N0:113.6634,Nd:2.38980e-5, i0:2.4886, id:-1.081e-7,w0:339.3939,wd:2.97661e-5, a:9.55475, e0:0.055546, ed:-9.499e-9, M0:316.9670,Md:0.0334442282 }
+    };
+    const planetList = [
+      {key:'Mercury', color:'#9b59b6'},
+      {key:'Venus',   color:'#f59e0b'},
+      {key:'Mars',    color:'#ef4444'},
+      {key:'Jupiter', color:'#f3f4a3'},
+      {key:'Saturn',  color:'#a78bfa'}
+    ];
+
+    const solveKepler = (M,e)=>{
+      const Mr = rad(M);
+      let E = e<0.8 ? Mr : Math.PI;
+      for(let k=0;k<15;k++){
+        const f = E - e*Math.sin(E) - Mr;
+        const fp = 1 - e*Math.cos(E);
+        const dE = -f/fp;
+        E += dE;
+        if(Math.abs(dE) < 1e-10) break;
+      }
+      return E;
+    };
+
+    function heliocentricFromElements(elem, d){
+      const N = elem.N0 + elem.Nd*d;
+      const i = elem.i0 + elem.id*d;
+      const w = elem.w0 + elem.wd*d;
+      const a = elem.a;
+      const e = elem.e0 + elem.ed*d;
+      let M = elem.M0 + elem.Md*d;
+      M = mod(M,360);
+      const E = solveKepler(M,e);
+      const xv = a*(Math.cos(E) - e);
+      const yv = a*(Math.sqrt(1 - e*e) * Math.sin(E));
+      const v = (Math.atan2(yv, xv))*180/Math.PI;
+      const r = Math.sqrt(xv*xv + yv*yv);
+      const arg = v + w;
+      const [Nr,ir,ar] = [rad(N), rad(i), rad(arg)];
+      const x = r*(Math.cos(Nr)*Math.cos(ar) - Math.sin(Nr)*Math.sin(ar)*Math.cos(ir));
+      const y = r*(Math.sin(Nr)*Math.cos(ar) + Math.cos(Nr)*Math.sin(ar)*Math.cos(ir));
+      const z = r*(Math.sin(ar)*Math.sin(ir));
+      return {x,y,z,r};
+    }
+
+    function moonEcliptic(JD){
+      const T = (JD - 2451545.0)/36525;
+      let D  = 297.85036 + 445267.111480*T - 0.0019142*T*T + T*T*T/189474;
+      let M  = 357.52772 + 35999.050340*T - 0.0001603*T*T - T*T*T/300000;
+      let Mp = 134.96298 + 477198.867398*T + 0.0086972*T*T + T*T*T/56250;
+      let F  = 93.27191  + 483202.017538*T - 0.0036825*T*T + T*T*T/327270;
+      let Lp = 218.3164477 + 481267.88123421*T - 0.0015786*T*T + T*T*T/538841 - T*T*T*T/65194000;
+      D=rad(mod(D,360)); M=rad(mod(M,360)); Mp=rad(mod(Mp,360)); F=rad(mod(F,360)); Lp=rad(mod(Lp,360));
+      let lon = (Lp
+        + (6.289*Math.PI/180)*Math.sin(Mp)
+        + (1.274*Math.PI/180)*Math.sin(2*D - Mp)
+        + (0.658*Math.PI/180)*Math.sin(2*D)
+        + (0.214*Math.PI/180)*Math.sin(2*Mp)
+        + (0.110*Math.PI/180)*Math.sin(D)
+        + (0.059*Math.PI/180)*Math.sin(2*D - 2*Mp)
+        + (0.057*Math.PI/180)*Math.sin(2*D - M - Mp)
+        + (0.053*Math.PI/180)*Math.sin(2*D + Mp)
+        + (0.046*Math.PI/180)*Math.sin(2*D - M)
+      )*180/Math.PI;
+      lon = mod(lon,360);
+      let lat = (
+        (5.128*Math.PI/180)*Math.sin(F)
+        + (0.280*Math.PI/180)*Math.sin(Mp + F)
+        + (0.277*Math.PI/180)*Math.sin(Mp - F)
+        + (0.173*Math.PI/180)*Math.sin(2*D - F)
+        + (0.055*Math.PI/180)*Math.sin(2*D - Mp + F)
+        + (0.046*Math.PI/180)*Math.sin(2*D - Mp - F)
+        + (0.033*Math.PI/180)*Math.sin(2*D + F)
+        + (0.017*Math.PI/180)*Math.sin(2*Mp + F)
+      )*180/Math.PI;
+      return {lambdaDeg: lon, betaDeg: lat};
+    }
+
+    function eclToEqu(lambdaDeg, betaDeg, epsDeg){
+      const lam=rad(lambdaDeg), bet=rad(betaDeg), eps=rad(epsDeg);
+      const sinDec = Math.sin(bet)*Math.cos(eps) + Math.cos(bet)*Math.sin(eps)*Math.sin(lam);
+      const dec = Math.asin(sinDec);
+      const y = Math.sin(lam)*Math.cos(eps) - Math.tan(bet)*Math.sin(eps);
+      const x = Math.cos(lam);
+      const ra = Math.atan2(y,x);
+      return { raHours: mod((ra*180/Math.PI)/15,24), decDeg: (dec*180/Math.PI) };
+    }
+
+    const elDate=document.getElementById("in-date");
+    const elTime=document.getElementById("in-time");
+    const elOffset=document.getElementById("in-offset");
+    const elMeridian=document.getElementById("in-meridian");
+    const elQuickMer=document.getElementById("quick-meridian");
+    const outUTC=document.getElementById("out-utc");
+    const outJD=document.getElementById("out-jd");
+    const outMJD=document.getElementById("out-mjd");
+    const outUnix=document.getElementById("out-unix");
+    const outGMSTH=document.getElementById("out-gmst-hms");
+    const outGMSTD=document.getElementById("out-gmst-deg");
+    const outLSTH=document.getElementById("out-lst-hms");
+    const outLSTD=document.getElementById("out-lst-deg");
+    const outAries=document.getElementById("out-aries");
+    const outLambda=document.getElementById("out-lambda");
+    const outRAU=document.getElementById("out-r-au");
+    const outRKM=document.getElementById("out-r-km");
+    const outEps=document.getElementById("out-eps");
+    const tbodyObjs=document.getElementById("tbody-objects");
+    const canvas=document.getElementById("sky");
+    const sizePx=document.getElementById("size-px");
+    const chkFit=document.getElementById("chk-fit");
+    const chkNames=document.getElementById("chk-names");
+    const chkPlanets=document.getElementById("chk-planets");
+    const chkMoon=document.getElementById("chk-moon");
+    const errLine=document.getElementById("err");
+
+    function initDefaults(){
+      const now=new Date();
+      elDate.value = now.toISOString().slice(0,10);
+      elTime.value = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+      const br = -new Date().getTimezoneOffset();
+      let sign = "+";
+      if (br < 0) sign = "-";
+      const ab = Math.abs(br);
+      const hh = Math.floor(ab/60);
+      const mm = ab % 60;
+      elOffset.value = `${sign}${pad2(hh)}:${pad2(mm)}`;
+      elMeridian.value = "12.50"; elQuickMer.value = "12.50";
+    }
+
+    function compute(){
+      const ds = (elDate.value || "").trim();
+      const ts = (elTime.value || "").trim();
+      let y,M,d,hh,mm,ss;
+      let dm = ds.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (dm) { y=+dm[1]; M=+dm[2]; d=+dm[3]; } else {
+        const dm2 = ds.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (dm2) { d=+dm2[1]; M=+dm2[2]; y=+dm2[3]; }
+      }
+      const tm = ts.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+      if (tm) { hh=+tm[1]; mm=+tm[2]; ss=tm[3]?+tm[3]:0; }
+      if (!(y&&M&&d) || hh===undefined || mm===undefined) {
+        throw new Error("Data/Ora non validi. Usa i selettori o i formati: AAAA-MM-GG e HH:MM[:SS].");
+      }
+
+      let off = parseOffsetFlexible(elOffset.value);
+      if (off === null) off = -new Date().getTimezoneOffset();
+
+      const utc = makeUTCDateFromLocalWithOffset(y,M,d,hh,mm,ss||0,off);
+      const JD = JDfromUTC(utc);
+      const MJD = MJDfromJD(JD);
+      const unix = Math.floor(utc.getTime()/1000);
+      const gmstDeg = GMSTdegFromJD(JD);
+      const gmstH = deg2h(gmstDeg);
+      const lam0 = parseFloat(elMeridian.value) || 0;
+      const lstDeg = mod(gmstDeg + lam0, 360);
+      const lstH = deg2h(lstDeg);
+
+      const sun = solarParams(JD);
+      const sunEq = sunEquatorial(sun.lambdaDeg, sun.obliquityDeg);
+      const sunGHA = mod(gmstDeg - h2deg(sunEq.raHours), 360);
+      const sunLHA = mod(sunGHA - lam0, 360);
+
+      const rows = STARS.map(s=>{
+        const gha = mod(gmstDeg - h2deg(s.raHours), 360);
+        const lha = mod(gha - lam0, 360);
+        const rho = 90 - s.decDeg;
+        return { name:s.name, type:"Stella", raHours:s.raHours, decDeg:s.decDeg, gha, lha, rho: Math.abs(rho), above: s.decDeg>=0, mag:s.mag };
+      });
+
+      const dJ2000 = (JD - 2451543.5);
+      const eps = sun.obliquityDeg;
+      if (chkPlanets.checked){
+        const Ehc = heliocentricFromElements(planetElements.Earth, dJ2000);
+        for (const p of [{key:'Mercury', color:'#9b59b6'},{key:'Venus', color:'#f59e0b'},{key:'Mars', color:'#ef4444'},{key:'Jupiter', color:'#f3f4a3'},{key:'Saturn', color:'#a78bfa'}]){
+          const hel = heliocentricFromElements(planetElements[p.key], dJ2000);
+          const X = hel.x - Ehc.x, Y = hel.y - Ehc.y, Z = hel.z - Ehc.z;
+          const lam = mod(Math.atan2(Y,X)*180/Math.PI, 360);
+          const bet = Math.atan2(Z, Math.hypot(X,Y))*180/Math.PI;
+          const eq = eclToEqu(lam, bet, eps);
+          const gha = mod(gmstDeg - h2deg(eq.raHours), 360);
+          const lha = mod(gha - lam0, 360);
+          const rho = 90 - eq.decDeg;
+          rows.push({ name:p.key, type:"Pianeta", color:p.color, raHours:eq.raHours, decDeg:eq.decDeg, gha, lha, rho: Math.abs(rho), above: eq.decDeg>=0 });
+        }
+      }
+
+      if (chkMoon.checked){
+        const m = moonEcliptic(JD);
+        const eq = eclToEqu(m.lambdaDeg, m.betaDeg, eps);
+        const psi = Math.acos(
+          Math.sin(rad(eq.decDeg))*Math.sin(rad(sunEq.decDeg)) +
+          Math.cos(rad(eq.decDeg))*Math.cos(rad(sunEq.decDeg))*Math.cos(rad(h2deg(sunEq.raHours - eq.raHours)))
+        );
+        const moonFrac = 0.5*(1 - Math.cos(psi));
+        const moonGHA = mod(gmstDeg - h2deg(eq.raHours), 360);
+        const moonLHA = mod(moonGHA - lam0, 360);
+        rows.push({ name:`Luna (${toFixedN(moonFrac*100,1)}%)`, type:"Luna", color:"#d1d5db", raHours:eq.raHours, decDeg:eq.decDeg, gha:moonGHA, lha:moonLHA, rho: Math.abs(90 - eq.decDeg), above: eq.decDeg>=0 });
+      }
+
+      rows.push({ name:"Sole", type:"Sole", color:"#ffe082", raHours:sunEq.raHours, decDeg:sunEq.decDeg, gha:sunGHA, lha:sunLHA, rho: Math.abs(90 - sunEq.decDeg), above: sunEq.decDeg>=0 });
+
+      return { utc, JD, MJD, unix, gmstDeg, gmstH, lstDeg, lstH, aries: gmstDeg, sun, sunEq, sunGHA, sunLHA, lam0, rows };
+    }
+function renderTable(r){
+      tbodyObjs.innerHTML = r.rows.map(o=>`
+        <tr>
+          <td>${o.name}</td>
+          <td>${o.type}</td>
+          <td>${formatHMS(o.raHours)}</td>
+          <td>${formatDMS(o.decDeg)}</td>
+          <td>${toFixedN(o.rho,3)}</td>
+          <td>${toFixedN(o.gha,6)}</td>
+          <td>${toFixedN(o.lha,6)}</td>
+        </tr>
+      `).join("");
+    }
+
+    function renderChart(r){
+      const px = Math.max(800, Math.min(4000, parseInt(sizePx.value,10) || 1200));
+      const dpr = window.devicePixelRatio || 1;
+      // Internal resolution (for export): keep 'px' * dpr
+      canvas.width = px * dpr;
+      canvas.height = px * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0,0,px,px);
+
+      // Display scaling: fit to container (no overflow) if checked
+      if (chkFit.checked){
+        canvas.style.width = "100%";
+        canvas.style.height = "auto";
+      } else {
+        canvas.style.width = px + "px";
+        canvas.style.height = px + "px";
+      }
+
+      const cx = px/2, cy = px/2;
+      const R = px*0.46;
+      const fontBase = Math.max(11, Math.round(px/60));
+      ctx.lineWidth = Math.max(1, px/400);
+      ctx.strokeStyle = "rgba(255,255,255,0.25)";
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.font = `bold ${fontBase}px system-ui,-apple-system,Segoe UI,Roboto,Arial`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+
+      // Orizzonte
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.stroke();
+
+      // Cerchi declinazione
+      for (let d=80; d>=10; d-=10){
+        const rho = 90 - d;
+        const rPix = (rho/90)*R;
+        ctx.beginPath(); ctx.arc(cx, cy, rPix, 0, Math.PI*2); ctx.stroke();
+        ctx.fillText(`+${d}°`, cx, cy - rPix - fontBase*0.6);
+      }
+
+      // Raggi LHA
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      for (let a=0; a<360; a+=30){
+        const th = (Math.PI/2) - rad(a);
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R*Math.cos(th), cy - R*Math.sin(th)); ctx.stroke();
+        const rx = cx + (R+fontBase*1.2)*Math.cos(th);
+        const ry = cy - (R+fontBase*1.2)*Math.sin(th);
+        ctx.fillText(`${a}°`, rx, ry);
+      }
+
+      const showNames = chkNames.checked;
+      const drawPoint = (lha, dec, label, color, size=1.0, above=true)=>{
+        const th = (Math.PI/2) - rad(lha);
+        if (above){
+          const rp = ((90 - dec)/90)*R;
+          const x = cx + rp*Math.cos(th);
+          const y = cy - rp*Math.sin(th);
+          ctx.beginPath();
+          ctx.arc(x, y, Math.max(2, fontBase*0.18*size), 0, Math.PI*2);
+          ctx.fillStyle = color || "rgba(255,255,255,0.95)";
+          ctx.fill();
+          if (showNames){
+            ctx.font = `${Math.round(fontBase*0.75)}px system-ui, Arial`;
+            ctx.textAlign = (Math.cos(th) >= 0) ? "left" : "right";
+            const tx = x + (Math.cos(th) >= 0 ? 8 : -8);
+            ctx.fillStyle = color || "rgba(255,255,255,0.92)";
+            ctx.fillText(label, tx, y);
+            ctx.font = `bold ${fontBase}px system-ui, Arial`; ctx.textAlign = "center";
+          }
+        } else {
+          const bx = cx + R*Math.cos(th);
+          const by = cy - R*Math.sin(th);
+          ctx.strokeStyle = color || "rgba(154,164,178,0.95)";
+          ctx.lineWidth = Math.max(1.5, px/600);
+          ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx - 12*Math.cos(th), by + 12*Math.sin(th)); ctx.stroke();
+          ctx.beginPath(); ctx.arc(bx, by, Math.max(3, fontBase*0.16*size), 0, Math.PI*2); ctx.stroke();
+          if (showNames){
+            ctx.font = `${Math.round(fontBase*0.75)}px system-ui, Arial`;
+            ctx.textAlign = (Math.cos(th) >= 0) ? "left" : "right";
+            ctx.fillStyle = color || "rgba(154,164,178,0.95)";
+            ctx.fillText(label, bx + (Math.cos(th) >= 0 ? 8 : -8), by);
+            ctx.font = `bold ${fontBase}px system-ui, Arial`; ctx.textAlign = "center";
+          }
+        }
+      };
+
+      for (const s of r.rows.filter(o=>o.type==="Stella")){
+        const size = s.mag ? Math.max(0.7, 1.6 - 0.25*(s.mag)) : 1.0;
+        drawPoint(s.lha, s.decDeg, s.name.replace(/ \\(.+\\)/,''), "#fff", size, s.above);
+      }
+      if (chkPlanets.checked){
+        for (const p of r.rows.filter(o=>o.type==="Pianeta")){
+          drawPoint(p.lha, p.decDeg, p.name, p.color || "#ddd", 1.2, p.above);
+        }
+      }
+      if (chkMoon.checked){
+        const m = r.rows.find(o=>o.type==="Luna");
+        if (m) drawPoint(m.lha, m.decDeg, m.name, "#d1d5db", 1.4, m.above);
+      }
+      const s = r.rows.find(o=>o.type==="Sole");
+      drawPoint(s.lha, s.decDeg, s.name, "#ffe082", 1.4, s.above);
+
+      ctx.font = `bold ${Math.round(fontBase*0.9)}px system-ui, Arial`;
+      ctx.fillStyle = "rgba(188,208,255,0.95)";
+      ctx.fillText(`Polo Nord • λ₀ = ${r.lam0.toFixed(3)}° (Est +)`, cx, cy + R + fontBase*2.0);
+    }
+
+    function renderAll(){
+      try{
+        errLine.style.display="none"; errLine.textContent="";
+        const r = compute();
+        outUTC.textContent = r.utc.toISOString().replace("T"," ").replace("Z"," UTC");
+        outJD.textContent = toFixedN(r.JD,6);
+        outMJD.textContent = toFixedN(r.MJD,6);
+        outUnix.textContent = r.unix;
+        outGMSTH.textContent = formatHMS(r.gmstH);
+        outGMSTD.textContent = toFixedN(r.gmstDeg,6);
+        outLSTH.textContent = formatHMS(r.lstH);
+        outLSTD.textContent = toFixedN(r.lstDeg,6);
+        outAries.textContent = toFixedN(r.aries,6);
+        outLambda.textContent = toFixedN(r.sun.lambdaDeg,6);
+        outRAU.textContent = toFixedN(r.sun.rAU,9);
+        outRKM.textContent = Math.round(kmFromAU(r.sun.rAU)).toLocaleString("it-IT");
+        outEps.textContent = toFixedN(r.sun.obliquityDeg,6);
+        renderTable(r); renderChart(r);
+      }catch(e){
+        errLine.style.display="block";
+        errLine.textContent = "Errore JS: " + (e && e.message ? e.message : e);
+        console.error(e);
+      }
+    }
+
+    function savePNG(){
+      const link = document.createElement("a");
+      const dateLabel = (elDate.value || "date").split("-").join("");
+      const timeLabel = (elTime.value || "time").split(":").join("");
+      link.download = `astro_polo_nord_${dateLabel}_${timeLabel}_v12c.png`;
+      link.href = canvas.toDataURL("image/png");
+      document.body.appendChild(link); link.click(); link.remove();
+    }
+
+    ["in-date","in-time","in-offset","in-meridian"].forEach(id=>{
+      document.getElementById(id).addEventListener("input", renderAll);
+      document.getElementById(id).addEventListener("change", renderAll);
+    });
+    document.getElementById("quick-meridian").addEventListener("change", e=>{
+      document.getElementById("in-meridian").value = e.target.value; renderAll();
+    });
+    document.getElementById("btn-example").addEventListener("click", ()=>{
+      elDate.value = "2025-10-08"; elTime.value = "12:00:00"; elOffset.value = "+00:00";
+      elMeridian.value = "12.50"; elQuickMer.value = "12.50"; renderAll();
+    });
+    document.getElementById("btn-redraw").addEventListener("click", renderAll);
+    document.getElementById("btn-save").addEventListener("click", savePNG);
+    document.getElementById("size-px").addEventListener("change", renderAll);
+    document.getElementById("chk-fit").addEventListener("change", renderAll);
+    document.getElementById("chk-names").addEventListener("change", renderAll);
+    document.getElementById("chk-planets").addEventListener("change", renderAll);
+    document.getElementById("chk-moon").addEventListener("change", renderAll);
+
+    // Init
+    initDefaults();
+    renderAll();
+  </script>
+</body>
+</html>
